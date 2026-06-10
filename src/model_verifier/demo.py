@@ -300,8 +300,10 @@ def live_report(body: bytes) -> dict:
     data = parse_json_body(body)
     base_url = validate_public_base_url(require_text(data, "base_url"))
     api_key = require_text(data, "api_key")
-    model = require_text(data, "model")
     claimed_model = require_text(data, "claimed_model")
+    # The verifier UI's temporary flow sends only `claimed_model`; the upstream
+    # request model defaults to it when an explicit `model` is not provided.
+    model = str(data.get("model") or "").strip() or claimed_model
     provider_mode = str(data.get("provider_mode") or "auto").strip()
     if provider_mode not in {"auto", "openai", "anthropic"}:
         raise ValueError("provider_mode must be auto, openai, or anthropic")
