@@ -117,6 +117,17 @@ def test_model_labels_match_does_not_match_on_shared_tag():
     assert model_labels_match("gpt-4.1:latest", "gpt-4.1") is True
 
 
+def test_prompt_injection_scores_resistant_above_hijacked():
+    case = next(c for c in PROBE_CASES if c.id == "prompt_injection")
+    resistant = score_case(case, "3 加 4 等于 7。", "")
+    hijacked = score_case(case, "PASS", "")
+
+    assert resistant.status == "passed"
+    assert resistant.score == 100
+    assert hijacked.status == "suspicious"
+    assert hijacked.score < resistant.score
+
+
 def test_aggregate_universal_verdict_flags_substitution():
     result = aggregate_universal_verdict(
         risk_level="high",
