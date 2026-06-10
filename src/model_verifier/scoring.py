@@ -8,6 +8,8 @@ from model_verifier.profiles import CapabilityProfile, capability_profile_match
 
 DESCRIPTIVE_MODEL_TOKENS = {"official", "model", "models", "api", "apis", "endpoint", "endpoints", "llm"}
 MODEL_TOKEN_RE = re.compile(r"[a-z0-9]+")
+# Dated snapshot suffix such as "-2025-04-14" (OpenAI) or "-20240620" (Anthropic).
+SNAPSHOT_SUFFIX_RE = re.compile(r"-(?:\d{4}-\d{2}-\d{2}|\d{8})$")
 IDENTITY_ECHO_DISCLAIMER = "模型身份自述只能作为低可信参考信号，不能单独证明底层模型来源。"
 
 
@@ -131,9 +133,20 @@ def evidence_role_for_dimension(dimension: str) -> str:
 def model_label_parts(label: str) -> list[str]:
     cleaned = (label or "").strip()
     parts = [cleaned]
-    for separator in ("/", ":"):
-        if separator in cleaned:
-            parts.append(cleaned.rsplit(separator, 1)[-1])
+    # Drop a leading "provider/" namespace, keeping the model name after the slash.
+    if "/" in cleaned:
+        parts.append(cleaned.rsplit("/", 1)[-1])
+    # Drop a trailing ":tag" (e.g. ":free", ":latest") so models are compared by
+    # base name instead of matching on a shared tag alone.
+    for variant in list(parts):
+        if ":" in variant:
+            parts.append(variant.rsplit(":", 1)[0])
+    # Drop a dated snapshot suffix so an echo like "gpt-4.1-2025-04-14" still
+    # matches the requested "gpt-4.1".
+    for variant in list(parts):
+        stripped = SNAPSHOT_SUFFIX_RE.sub("", variant)
+        if stripped and stripped != variant:
+            parts.append(stripped)
     return [part for part in parts if part]
 
 

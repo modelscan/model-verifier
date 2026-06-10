@@ -103,6 +103,20 @@ def test_model_labels_match_handles_namespace_suffixes():
     assert model_labels_match("gpt-4.1", "claude-3-5-sonnet") is False
 
 
+def test_model_labels_match_ignores_dated_snapshot_suffix():
+    assert model_labels_match("gpt-4.1", "gpt-4.1-2025-04-14") is True
+    assert model_labels_match("claude-3-5-sonnet", "claude-3-5-sonnet-20240620") is True
+    # a variant suffix is not a snapshot and must still count as different
+    assert model_labels_match("gpt-4.1", "gpt-4.1-mini") is False
+
+
+def test_model_labels_match_does_not_match_on_shared_tag():
+    # two unrelated models that share a ":free" tag must not be treated as equal
+    assert model_labels_match("meta-llama/llama-3-8b:free", "qwen-2-7b:free") is False
+    # but a tag on the same base name still matches
+    assert model_labels_match("gpt-4.1:latest", "gpt-4.1") is True
+
+
 def test_aggregate_universal_verdict_flags_substitution():
     result = aggregate_universal_verdict(
         risk_level="high",
