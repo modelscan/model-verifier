@@ -5,7 +5,7 @@ import threading
 import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import httpx
@@ -199,12 +199,12 @@ def static_response(path: str) -> DemoResponse:
     return json_response({"error": "Not found"}, status=404)
 
 
-def demo_protocol_report(_target: VerificationTarget, _options: VerificationOptions) -> dict:
+def demo_protocol_report(target: VerificationTarget, _options: VerificationOptions) -> dict:
     return {
         "provider_guess": "openai",
         "protocol_score": 100,
         "usage_score": 100,
-        "observed_model": "gpt-4.1",
+        "observed_model": target.model,
         "checks": [
             {"name": "non_stream", "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}},
             {"name": "stream", "usage": {}},
@@ -213,7 +213,7 @@ def demo_protocol_report(_target: VerificationTarget, _options: VerificationOpti
     }
 
 
-def demo_answer(prompt: str) -> ModelCallResult:
+def demo_answer(prompt: str, model: str = "gpt-4.1") -> ModelCallResult:
     if "status" in prompt and '"n":3' in prompt:
         answer = '{"status":"ok","n":3}'
     elif "退款不到账" in prompt:
@@ -238,7 +238,7 @@ def demo_answer(prompt: str) -> ModelCallResult:
         answer = "42"
     else:
         answer = "ok"
-    return ModelCallResult(answer, 12, "", "gpt-4.1")
+    return ModelCallResult(answer, 12, "", model)
 
 
 def enrich_report(report: dict) -> dict:
@@ -272,7 +272,7 @@ def demo_report() -> dict:
         target,
         options,
         protocol_runner=demo_protocol_report,
-        model_caller=lambda _target, prompt, _options, _mode: demo_answer(prompt),
+        model_caller=lambda _target, prompt, _options, _mode: demo_answer(prompt, _target.model),
     )
     return enrich_report(host_report_fields(report, target))
 
@@ -323,12 +323,8 @@ def live_report(body: bytes) -> dict:
 
 
 def model_verification_settings(path: str) -> dict:
-    query = urlparse(strip_verify_prefix(path)).query
-    claimed_model = ""
-    for part in query.split("&"):
-        if part.startswith("claimed_model="):
-            claimed_model = part.removeprefix("claimed_model=").replace("+", " ")
-            break
+    query = parse_qs(urlparse(strip_verify_prefix(path)).query)
+    claimed_model = (query.get("claimed_model") or [""])[0]
     return {
         "quota_cost": 0,
         "daily_limit": 20,
@@ -376,7 +372,7 @@ def model_verification_run(body: bytes) -> dict:
             target,
             options,
             protocol_runner=demo_protocol_report,
-            model_caller=lambda _target, prompt, _options, _mode: demo_answer(prompt),
+            model_caller=lambda _target, prompt, _options, _mode: demo_answer(prompt, _target.model),
         )
         return enrich_report(host_report_fields(report, target))
     return live_report(body)
