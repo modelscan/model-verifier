@@ -21,6 +21,7 @@ from model_verifier.scoring import (
     weighted_identity_score,
 )
 from model_verifier.types import ModelCallResult, VerificationOptions, VerificationTarget
+from model_verifier.url_safety import validate_public_base_url
 
 
 ProtocolRunner = Callable[[VerificationTarget, VerificationOptions], dict]
@@ -35,6 +36,9 @@ def probe_prompt_for_call(case: ProbeCase, repeat_index: int) -> str:
 
 
 def run_verification(target: VerificationTarget, options: VerificationOptions) -> dict:
+    # Enforce the SSRF guard on the public entry point so direct API/CLI callers
+    # cannot reach localhost/private/metadata addresses via target.base_url.
+    validate_public_base_url(target.base_url)
     return run_verification_with_caller(
         target,
         options,

@@ -1,4 +1,6 @@
-from model_verifier.report import run_verification_with_caller
+import pytest
+
+from model_verifier.report import run_verification, run_verification_with_caller
 from model_verifier.types import ModelCallResult, VerificationOptions, VerificationTarget
 
 
@@ -107,3 +109,17 @@ def test_run_verification_with_caller_reports_substituted_for_model_mismatch():
     assert report["risk_level"] == "high"
     assert report["identity_score"] == 0
     assert any("不一致" in signal for signal in report["signals"])
+
+
+def test_run_verification_rejects_private_base_url():
+    private_target = VerificationTarget(
+        source="temporary",
+        base_url="http://127.0.0.1:8000",
+        model="gpt-4.1",
+        api_key="sk-test-secret",
+        api_key_masked="sk-tes...cret",
+        site_name="临时接入",
+    )
+
+    with pytest.raises(ValueError):
+        run_verification(private_target, VerificationOptions(claimed_model="gpt-4.1"))
