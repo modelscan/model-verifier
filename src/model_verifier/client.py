@@ -9,6 +9,7 @@ from model_verifier.probes import (
     is_probably_chat_model_id,
 )
 from model_verifier.providers import (
+    extract_openai_choice_text,
     parse_anthropic_message_response,
     parse_anthropic_stream_response,
     parse_openai_chat_response,
@@ -70,12 +71,6 @@ def response_snippet(text: str, limit: int = 240) -> str:
     return compact[:limit] + ("..." if len(compact) > limit else "")
 
 
-def extract_choice_content(choice: dict) -> str:
-    message = choice.get("message") or {}
-    delta = choice.get("delta") or {}
-    return str(message.get("content") or delta.get("content") or choice.get("text") or "")
-
-
 def parse_streaming_chat_completion(text: str, status_code: int) -> tuple[str, str, bool, str]:
     data_lines = []
     for line in (text or "").splitlines():
@@ -98,7 +93,7 @@ def parse_streaming_chat_completion(text: str, status_code: int) -> tuple[str, s
         if not upstream_model and data.get("model"):
             upstream_model = str(data.get("model") or "")
         for choice in data.get("choices") or []:
-            content = extract_choice_content(choice)
+            content = extract_openai_choice_text(choice)
             if content:
                 chunks.append(content)
     if chunks:
@@ -128,7 +123,7 @@ def parse_chat_completion(res: httpx.Response) -> tuple[str, str, str]:
         return "", detail, ""
     choices = data.get("choices") or [{}]
     upstream_model = str(data.get("model") or "")
-    answer = extract_choice_content(choices[0])
+    answer = extract_openai_choice_text(choices[0])
     if not answer:
         detail = f"网关响应缺少模型输出（HTTP {res.status_code}）"
         if snippet:

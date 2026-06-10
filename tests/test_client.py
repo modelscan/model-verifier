@@ -77,6 +77,20 @@ def test_call_model_openai_returns_answer_and_upstream_model():
     assert result.latency_ms >= 0
 
 
+def test_call_model_openai_joins_list_content_parts():
+    with respx.mock:
+        respx.post("https://gateway.example.test/v1/chat/completions").mock(return_value=Response(200, json={
+            "model": "gpt-4.1",
+            "choices": [{"message": {"content": [{"type": "text", "text": "1"}, {"type": "text", "text": "72 元"}]}}],
+        }))
+
+        result = call_model(target(), "hello", VerificationOptions(claimed_model="gpt-4.1"))
+
+    # content-parts arrays must be joined into text, not stringified as a repr
+    assert result.answer == "172 元"
+    assert result.error == ""
+
+
 def test_run_protocol_verification_openai_reports_scores():
     with respx.mock:
         respx.post("https://gateway.example.test/v1/chat/completions").mock(side_effect=[
