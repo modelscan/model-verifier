@@ -411,7 +411,10 @@ def aggregate_universal_verdict(
             "risk_signals": list(dict.fromkeys(risk_signals or ["核心检测项调用失败"])),
         }
     if model_mismatch or risk_level == "high":
-        confidence = clamp_score(protocol_score * 0.25 + capability_score * 0.45 + usage_score * 0.1)
+        # De-emphasize protocol/usage relative to capability, but normalize by the
+        # weight sum so confidence stays on the same 0-100 scale as the normal
+        # branch below (otherwise this branch would max out at 80, not 100).
+        confidence = clamp_score((protocol_score * 0.25 + capability_score * 0.45 + usage_score * 0.1) / 0.8)
         return {
             "verdict": "substituted" if model_mismatch else "suspicious",
             "confidence_score": confidence,
