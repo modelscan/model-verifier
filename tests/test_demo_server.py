@@ -1,5 +1,8 @@
 import json
 
+import respx
+from httpx import Response
+
 from model_verifier import demo
 from model_verifier.demo import demo_report, dispatch_demo_request
 
@@ -108,6 +111,7 @@ def test_demo_run_does_not_flag_advertised_models_as_substituted():
     # All three advertised demo models must echo the selected model, so none of
     # them is reported as a model substitution just for being selected.
     for model in ("gpt-4.1-mini", "claude-3-5-sonnet"):
+
         response = dispatch_demo_request(
             "POST",
             "/api/model-verification/runs",
@@ -127,6 +131,36 @@ def test_demo_run_does_not_flag_advertised_models_as_substituted():
         assert data["verdict"] != "substituted", model
         assert data["actual_model"] == model
         assert data["upstream_model"] == model
+
+
+def test_temporary_live_run_defaults_model_to_claimed_model(monkeypatch):
+    # The temporary flow posts only `claimed_model` (no `model`); a live gateway
+    # run must default the upstream request model to it instead of failing 400.
+    monkeypatch.setattr(demo, "validate_public_base_url", lambda url: url)
+    with respx.mock:
+        respx.post("https://live.example.test/v1/chat/completions").mock(return_value=Response(200, json={
+            "model": "gpt-4.1",
+            "choices": [{"message": {"content": "ok"}}],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 2, "total_tokens": 7},
+        }))
+        response = dispatch_demo_request(
+            "POST",
+            "/api/model-verification/runs",
+            json.dumps(
+                {
+                    "source": "temporary",
+                    "base_url": "https://live.example.test",
+                    "api_key": "sk-test-secret",
+                    "claimed_model": "gpt-4.1",
+                    "provider_mode": "openai",
+                }
+            ).encode("utf-8"),
+        )
+    data = decode_json(response.body)
+
+    assert response.status == 200
+    assert data["claimed_model"] == "gpt-4.1"
+    assert data["actual_model"] == "gpt-4.1"
 
 
 def test_sites_endpoint_is_empty_for_open_source_demo():

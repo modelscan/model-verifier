@@ -37,6 +37,17 @@ def target_auth_headers(target: VerificationTarget) -> dict[str, str]:
     return auth_headers(target.api_key)
 
 
+def anthropic_auth_headers(target: VerificationTarget) -> dict[str, str]:
+    # Native Anthropic Messages API authenticates via `x-api-key`. Keep the
+    # `Authorization: Bearer` header too so Anthropic-compatible gateways that
+    # expect a bearer token continue to work.
+    return {
+        **target_auth_headers(target),
+        "x-api-key": target.api_key,
+        "anthropic-version": "2023-06-01",
+    }
+
+
 def build_chat_payload(model_name: str, prompt: str, stream: bool = False) -> dict:
     payload = {
         "model": model_name,
@@ -192,7 +203,7 @@ def call_model(target: VerificationTarget, prompt: str, options: VerificationOpt
     try:
         with httpx.Client(timeout=options.timeout_seconds) as client:
             if effective_mode == "anthropic":
-                headers = {**target_auth_headers(target), "anthropic-version": "2023-06-01"}
+                headers = anthropic_auth_headers(target)
                 res = client.post(target.base_url + "/v1/messages", headers=headers, json=build_anthropic_payload(target.model, prompt))
                 res.raise_for_status()
                 answer, error, upstream_model = parse_anthropic_message_completion(res)
@@ -220,7 +231,7 @@ def run_protocol_verification(target: VerificationTarget, options: VerificationO
     try:
         with httpx.Client(timeout=options.timeout_seconds) as client:
             if effective_mode == "anthropic":
-                headers = {**target_auth_headers(target), "anthropic-version": "2023-06-01"}
+                headers = anthropic_auth_headers(target)
                 non_stream = client.post(target.base_url + "/v1/messages", headers=headers, json=build_anthropic_payload(target.model, prompt))
                 checks.append(parse_anthropic_message_response(non_stream, target.model))
                 stream = client.post(target.base_url + "/v1/messages", headers=headers, json=build_anthropic_payload(target.model, prompt, stream=True))
