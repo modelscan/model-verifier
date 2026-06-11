@@ -97,3 +97,32 @@ def test_run_protocol_verification_openai_reports_scores():
     assert report["protocol_score"] >= 90
     assert report["usage_score"] == 75
     assert report["observed_model"] == "gpt-4.1"
+
+
+def test_call_model_anthropic_sends_x_api_key_header():
+    anthropic_target = VerificationTarget(
+        source="temporary",
+        base_url="https://gateway.example.test",
+        model="claude-3-5-sonnet",
+        api_key="sk-ant-secret",
+        api_key_masked="sk-ant...cret",
+        site_name="临时接入",
+    )
+    with respx.mock:
+        route = respx.post("https://gateway.example.test/v1/messages").mock(return_value=Response(200, json={
+            "model": "claude-3-5-sonnet",
+            "content": [{"type": "text", "text": "ok"}],
+        }))
+
+        result = call_model(
+            anthropic_target,
+            "hello",
+            VerificationOptions(claimed_model="claude-3-5-sonnet", provider_mode="anthropic"),
+        )
+
+    request = route.calls.last.request
+    assert request.headers["x-api-key"] == "sk-ant-secret"
+    assert request.headers["authorization"] == "Bearer sk-ant-secret"
+    assert request.headers["anthropic-version"] == "2023-06-01"
+    assert result.answer == "ok"
+    assert result.upstream_model == "claude-3-5-sonnet"
