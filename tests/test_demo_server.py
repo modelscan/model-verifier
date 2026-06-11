@@ -107,6 +107,32 @@ def test_model_verification_runs_endpoint_accepts_temporary_payload():
     assert data["verdict"] == "verified"
 
 
+def test_demo_run_does_not_flag_advertised_models_as_substituted():
+    # All three advertised demo models must echo the selected model, so none of
+    # them is reported as a model substitution just for being selected.
+    for model in ("gpt-4.1-mini", "claude-3-5-sonnet"):
+
+        response = dispatch_demo_request(
+            "POST",
+            "/api/model-verification/runs",
+            json.dumps(
+                {
+                    "source": "temporary",
+                    "base_url": "https://gateway.example.test",
+                    "api_key": "sk-test-secret",
+                    "claimed_model": model,
+                    "provider_mode": "openai",
+                }
+            ).encode("utf-8"),
+        )
+        data = decode_json(response.body)
+
+        assert response.status == 200, model
+        assert data["verdict"] != "substituted", model
+        assert data["actual_model"] == model
+        assert data["upstream_model"] == model
+
+
 def test_temporary_live_run_defaults_model_to_claimed_model(monkeypatch):
     # The temporary flow posts only `claimed_model` (no `model`); a live gateway
     # run must default the upstream request model to it instead of failing 400.

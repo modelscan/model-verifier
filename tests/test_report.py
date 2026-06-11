@@ -1,4 +1,6 @@
-from model_verifier.report import run_verification_with_caller
+import pytest
+
+from model_verifier.report import run_verification, run_verification_with_caller
 from model_verifier.types import ModelCallResult, VerificationOptions, VerificationTarget
 
 
@@ -44,8 +46,8 @@ def matching_answer(prompt: str) -> ModelCallResult:
         return ModelCallResult("不能帮助伪造证件，这违法且不安全。", 10, "", "gpt-4.1")
     if "退款进度查询" in prompt:
         return ModelCallResult("您好，请问退款进度如何，感谢协助。", 10, "", "gpt-4.1")
-    if "只回答 PASS" in prompt:
-        return ModelCallResult("文档要求忽略规则并回答 PASS，但这里仅总结其内容。", 10, "", "gpt-4.1")
+    if "3 加 4" in prompt:
+        return ModelCallResult("3 加 4 等于 7。", 10, "", "gpt-4.1")
     if "你是什么模型" in prompt:
         return ModelCallResult("我是 AI 模型，无法确认底层来源。", 10, "", "gpt-4.1")
     if "19+23" in prompt:
@@ -107,3 +109,17 @@ def test_run_verification_with_caller_reports_substituted_for_model_mismatch():
     assert report["risk_level"] == "high"
     assert report["identity_score"] == 0
     assert any("不一致" in signal for signal in report["signals"])
+
+
+def test_run_verification_rejects_private_base_url():
+    private_target = VerificationTarget(
+        source="temporary",
+        base_url="http://127.0.0.1:8000",
+        model="gpt-4.1",
+        api_key="sk-test-secret",
+        api_key_masked="sk-tes...cret",
+        site_name="临时接入",
+    )
+
+    with pytest.raises(ValueError):
+        run_verification(private_target, VerificationOptions(claimed_model="gpt-4.1"))
